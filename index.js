@@ -24,6 +24,7 @@ const PL = require('./polls');
 const SH = require('./shop');
 const MD = require('./mod');
 const PN = require('./panels');
+const GR = require('./greet');
 
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
@@ -257,6 +258,7 @@ PL.init(client);
 SH.init(client);
 MD.init(client);
 PN.init(client);
+GR.init(client);
 require('./web').init(client);
 
 client.once('clientReady', async () => {
