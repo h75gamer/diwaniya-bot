@@ -144,7 +144,11 @@ async function onMessage(msg) {
   const inAiChannel = msg.channel.name === AI_CHANNEL || msg.channel.name?.includes('سولف-مع-الذكاء');
   const mentioned = msg.mentions.users.has(client.user.id);
   if (!inAiChannel && !mentioned && !(await isReplyToBot(msg))) return;
+  return reply(msg);
+}
 
+// الرد نفسه (يستخدمه ترحيب الأعضاء الجدد بعد)
+async function reply(msg) {
   const opts = { allowedMentions: { parse: [], repliedUser: true } };
   if (!KEY) {
     return msg.reply({ content: 'الذكاء الاصطناعي مو مفعّل للحين، الإدارة بتشغّله قريب إن شاء الله 🤍', ...opts }).catch(() => {});
@@ -200,4 +204,5 @@ function init(c) {
   client.on('messageCreate', (m) => onMessage(m).catch((e) => console.error('⚠️ ai:', e.message)));
 }
 
-module.exports = { init };
+// remember: يضيف رسالة البوت لذاكرة الروم عشان لو أحد رد عليها يكمل السالفة صح
+module.exports = { init, reply, remember: (chId, text, why = 'البوت كتب في الروم من نفسه') => { pushHistory(chId, 'user', `[${why}]`); pushHistory(chId, 'model', text); } };
