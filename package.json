@@ -1,18 +1,15 @@
 {
   "name": "diwaniya-bot",
   "version": "2.0.0",
-  "description": "بوت سيرفر ديوانية 🌙 — قرآن وإذاعة 24 ساعة، أذكار، مواقيت الصلاة، وسوالف",
+  "description": "بوت سيرفر ديوانية 🌙 — أذكار، مواقيت الصلاة، وسوالف وإدارة السيرفر",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
   },
   "dependencies": {
-    "@discordjs/voice": "^0.19.2",
     "@resvg/resvg-js": "^2.6.2",
     "discord.js": "^14.28.1",
-    "dotenv": "^16.4.5",
-    "ffmpeg-static": "^5.2.0",
-    "opusscript": "^0.1.1"
+    "dotenv": "^16.4.5"
   },
   "engines": {
     "node": ">=22"
