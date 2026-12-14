@@ -1,42 +1,5 @@
 // محتوى بوت الديوانية 🌙
 
-const SURAHS = [
-  'الفاتحة', 'البقرة', 'آل عمران', 'النساء', 'المائدة', 'الأنعام', 'الأعراف', 'الأنفال', 'التوبة', 'يونس',
-  'هود', 'يوسف', 'الرعد', 'إبراهيم', 'الحجر', 'النحل', 'الإسراء', 'الكهف', 'مريم', 'طه',
-  'الأنبياء', 'الحج', 'المؤمنون', 'النور', 'الفرقان', 'الشعراء', 'النمل', 'القصص', 'العنكبوت', 'الروم',
-  'لقمان', 'السجدة', 'الأحزاب', 'سبأ', 'فاطر', 'يس', 'الصافات', 'ص', 'الزمر', 'غافر',
-  'فصلت', 'الشورى', 'الزخرف', 'الدخان', 'الجاثية', 'الأحقاف', 'محمد', 'الفتح', 'الحجرات', 'ق',
-  'الذاريات', 'الطور', 'النجم', 'القمر', 'الرحمن', 'الواقعة', 'الحديد', 'المجادلة', 'الحشر', 'الممتحنة',
-  'الصف', 'الجمعة', 'المنافقون', 'التغابن', 'الطلاق', 'التحريم', 'الملك', 'القلم', 'الحاقة', 'المعارج',
-  'نوح', 'الجن', 'المزمل', 'المدثر', 'القيامة', 'الإنسان', 'المرسلات', 'النبأ', 'النازعات', 'عبس',
-  'التكوير', 'الانفطار', 'المطففين', 'الانشقاق', 'البروج', 'الطارق', 'الأعلى', 'الغاشية', 'الفجر', 'البلد',
-  'الشمس', 'الليل', 'الضحى', 'الشرح', 'التين', 'العلق', 'القدر', 'البينة', 'الزلزلة', 'العاديات',
-  'القارعة', 'التكاثر', 'العصر', 'الهمزة', 'الفيل', 'قريش', 'الماعون', 'الكوثر', 'الكافرون', 'النصر',
-  'المسد', 'الإخلاص', 'الفلق', 'الناس',
-];
-
-// القرّاء: الاسم كما في mp3quran + رابط الإذاعة المباشرة 24 ساعة
-const RECITERS = {
-  afasy: { name: 'مشاري العفاسي', radio: 'https://backup.qurango.net/radio/mishary_alafasi' },
-  maher: { name: 'ماهر المعيقلي', radio: 'https://backup.qurango.net/radio/maher' },
-  yasser: { name: 'ياسر الدوسري', radio: 'https://backup.qurango.net/radio/yasser_aldosari' },
-  sudais: { name: 'عبدالرحمن السديس', radio: 'https://backup.qurango.net/radio/abdulrahman_alsudaes' },
-  shuraim: { name: 'سعود الشريم', radio: 'https://backup.qurango.net/radio/saud_alshuraim' },
-  basit: { name: 'عبدالباسط عبدالصمد', radio: 'https://backup.qurango.net/radio/abdulbasit_abdulsamad' },
-  minshawi: { name: 'محمد صديق المنشاوي', radio: 'https://backup.qurango.net/radio/mohammed_siddiq_alminshawi' },
-  husary: { name: 'محمود خليل الحصري', radio: 'https://backup.qurango.net/radio/mahmoud_khalil_alhussary' },
-  qatami: { name: 'ناصر القطامي', radio: 'https://backup.qurango.net/radio/nasser_alqatami' },
-  ghamdi: { name: 'سعد الغامدي', radio: 'https://backup.qurango.net/radio/saad_alghamdi' },
-  jaleel: { name: 'خالد الجليل', radio: 'https://backup.qurango.net/radio/khalid_aljileel' },
-  // شهريار پرهيزگار: ما له إذاعة مباشرة، فالبوت يشغّل السور بالترتيب 1 → 114 ويعيد (من Quran Central)
-  parhizgar: {
-    name: 'شهريار پرهيزگار',
-    radio: null,
-    surahUrl: (n) => `https://podcasts.qurancentral.com/shahriar-parhizgar/shahriar-parhizgar-${String(n).padStart(3, '0')}-muslimcentral.com.mp3`,
-  },
-};
-const KHASHIA_RADIO = { name: 'تلاوات خاشعة', radio: 'https://backup.qurango.net/radio/salma' };
-
 const ADHKAR = [
   'سبحان الله وبحمده، سبحان الله العظيم',
   'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير',
@@ -122,5 +85,5 @@ const DAILY_QUESTIONS = [
 const TASBIH = ['سبحان الله', 'الحمد لله', 'لا إله إلا الله', 'الله أكبر', 'أستغفر الله', 'اللهم صلِّ على محمد وآل محمد'];
 
 module.exports = {
-  SURAHS, RECITERS, KHASHIA_RADIO, ADHKAR, DUAS, SAWALIF, TAHADDI, KHAYROOK, QAHWA, DAILY_QUESTIONS, TASBIH,
+  ADHKAR, DUAS, SAWALIF, TAHADDI, KHAYROOK, QAHWA, DAILY_QUESTIONS, TASBIH,
 };

@@ -1,15 +1,10 @@
-// بوت ديوانية 🌙 — قرآن وأذكار وسوالف
+// بوت ديوانية 🌙 — أذكار وسوالف وإدارة السيرفر
 require('dotenv').config();
 const http = require('http');
-const { Readable } = require('stream');
 const {
-  Client, GatewayIntentBits, EmbedBuilder, SlashCommandBuilder, ActivityType, ChannelType,
+  Client, GatewayIntentBits, EmbedBuilder, SlashCommandBuilder, ChannelType,
   PermissionFlagsBits, ActionRowBuilder, ButtonBuilder, ButtonStyle,
 } = require('discord.js');
-const {
-  joinVoiceChannel, createAudioPlayer, createAudioResource, AudioPlayerStatus,
-  NoSubscriberBehavior, VoiceConnectionStatus, entersState, StreamType,
-} = require('@discordjs/voice');
 const D = require('./data');
 const C = require('./community');
 const A = require('./ai');
@@ -28,7 +23,6 @@ const GR = require('./greet');
 
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
-const DEFAULT_RADIO = process.env.DEFAULT_RADIO || 'afasy';
 const CITY = process.env.CITY || 'Riyadh';
 if (!TOKEN) { console.error('❌ متغير DISCORD_TOKEN غير موجود'); process.exit(1); }
 
@@ -36,128 +30,10 @@ const GOLD = 0xf5b942, PURPLE = 0x6a33b8, GREEN = 0x1f9d55;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const riyadhNow = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Riyadh' }));
 const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-const nospace = (s) => s.replace(/\s/g, '');
 
 // ───────── موقع الديوانية (web.js) يشتغل على رابط Render ─────────
 if (process.env.RENDER_EXTERNAL_URL) {
   setInterval(() => fetch(process.env.RENDER_EXTERNAL_URL).catch(() => {}), 10 * 60 * 1000);
-}
-
-// ───────── روابط سور القرّاء من mp3quran ─────────
-const reciterServers = {};
-async function loadReciters() {
-  try {
-    const r = await fetch('https://www.mp3quran.net/api/v3/reciters?language=ar');
-    const j = await r.json();
-    for (const [key, rec] of Object.entries(D.RECITERS)) {
-      const found = j.reciters.find((x) => nospace(x.name) === nospace(rec.name));
-      if (!found) continue;
-      const full = found.moshaf.filter((m) => m.surah_total === 114);
-      const m = full.find((x) => x.name.includes('حفص عن عاصم - مرتل')) || full[0];
-      if (m) reciterServers[key] = m.server.endsWith('/') ? m.server : `${m.server}/`;
-    }
-    console.log(`📖 تم تحميل ${Object.keys(reciterServers).length} قارئ`);
-  } catch (e) { console.error('⚠️ فشل تحميل القرّاء:', e.message); }
-}
-const surahUrl = (key, n) => (D.RECITERS[key]?.surahUrl ? D.RECITERS[key].surahUrl(n)
-  : reciterServers[key] && `${reciterServers[key]}${String(n).padStart(3, '0')}.mp3`);
-
-// ───────── الصوت ─────────
-const voice = new Map(); // guildId -> { connection, player, mode, radioKey, channelId, stopped }
-
-function getState(guild) {
-  let s = voice.get(guild.id);
-  if (!s) {
-    const player = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Play } });
-    s = { player, connection: null, mode: null, radioKey: DEFAULT_RADIO, channelId: null, stopped: false };
-    player.on(AudioPlayerStatus.Idle, () => onIdle(guild));
-    player.on('stateChange', (o, n) => { if (o.status !== n.status) console.log(`🔊 المشغّل: ${o.status} → ${n.status}`); });
-    player.on('error', (e) => { console.error('🔊 خطأ صوت:', e.message); setTimeout(() => onIdle(guild), 3000); });
-    voice.set(guild.id, s);
-  }
-  return s;
-}
-
-async function connect(guild, channel) {
-  const s = getState(guild);
-  if (s.connection && s.channelId === channel.id &&
-      s.connection.state.status !== VoiceConnectionStatus.Destroyed) return s;
-  if (s.connection) { try { s.connection.destroy(); } catch {} }
-  const connection = joinVoiceChannel({
-    channelId: channel.id, guildId: guild.id, adapterCreator: guild.voiceAdapterCreator, selfDeaf: true,
-  });
-  connection.on('stateChange', (o, n) => { if (o.status !== n.status) console.log(`🎧 الاتصال الصوتي: ${o.status} → ${n.status}`); });
-  connection.on('error', (e) => console.error('🎧 خطأ الاتصال الصوتي:', e.message));
-  connection.on(VoiceConnectionStatus.Disconnected, async () => {
-    try {
-      await Promise.race([
-        entersState(connection, VoiceConnectionStatus.Signalling, 5000),
-        entersState(connection, VoiceConnectionStatus.Connecting, 5000),
-      ]);
-    } catch { try { connection.destroy(); } catch {} s.connection = null; if (!s.stopped) setTimeout(() => autoJoin(guild), 5000); }
-  });
-  await entersState(connection, VoiceConnectionStatus.Ready, 20000);
-  connection.subscribe(s.player);
-  s.connection = connection; s.channelId = channel.id;
-  return s;
-}
-
-async function playUrl(s, url) {
-  s.startedAt = Date.now();
-  const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (DiwaniyaBot)' }, redirect: 'follow' });
-  console.log(`🌐 ${url} → ${r.status} ${r.headers.get('content-type') || ''}`);
-  if (!r.ok || !r.body) throw new Error(`الرابط رجّع ${r.status}`);
-  const res = createAudioResource(Readable.fromWeb(r.body), { inputType: StreamType.Arbitrary });
-  res.playStream.on('error', (e) => console.error('🔊 خطأ البث:', e.message));
-  s.player.play(res);
-}
-
-async function startRadio(guild, channel, key) {
-  const s = await connect(guild, channel);
-  const rec = key === 'khashia' ? D.KHASHIA_RADIO : D.RECITERS[key] || D.RECITERS[DEFAULT_RADIO];
-  if (s.radioKey !== key || !s.radioSurah) s.radioSurah = 1;
-  s.mode = 'radio'; s.radioKey = key; s.stopped = false;
-  // الإذاعة المباشرة أولًا، وإذا كانت واقفة (أو القارئ ما عنده إذاعة) نشغّل السور بالترتيب كأنها إذاعة
-  if (rec.radio && !(s.radioFallbackUntil > Date.now())) {
-    try {
-      await playUrl(s, rec.radio);
-      s.surahMode = false;
-      return rec;
-    } catch (e) {
-      console.error('⚠️ الإذاعة المباشرة واقفة، نشغّل السور بالترتيب ونرجع نجربها بعد 30 دقيقة:', e.message);
-      s.radioFallbackUntil = Date.now() + 30 * 60 * 1000;
-    }
-  }
-  s.surahMode = true;
-  const url = surahUrl(key, s.radioSurah) || surahUrl(DEFAULT_RADIO, s.radioSurah);
-  if (!url) throw new Error('ما فيه رابط سور متاح للحين');
-  await playUrl(s, url);
-  return rec;
-}
-
-function onIdle(guild) {
-  const s = voice.get(guild.id);
-  if (!s || s.stopped || !s.connection) return;
-  const ch = guild.channels.cache.get(s.channelId);
-  if (!ch) return;
-  // بعد ما تخلص السورة (أو تنقطع الإذاعة) يرجع للإذاعة تلقائيًا
-  if (s.mode === 'radio' && s.surahMode) s.radioSurah = ((s.radioSurah || 1) % 114) + 1;
-  const quick = Date.now() - (s.startedAt || 0) < 15000;
-  if (quick) console.log('⚠️ التشغيل وقف بسرعة، نعيد المحاولة بعد 15 ثانية');
-  setTimeout(() => {
-    startRadio(guild, ch, s.mode === 'radio' ? s.radioKey : (s.radioKey || DEFAULT_RADIO))
-      .catch((e) => { console.error('⚠️ فشل تشغيل الإذاعة، نعيد المحاولة بعد دقيقة:', e.message); setTimeout(() => autoJoin(guild), 60000); });
-  }, quick ? 15000 : 1000);
-}
-
-const quranChannel = (guild) => guild.channels.cache.find(
-  (c) => c.type === ChannelType.GuildVoice && c.name.includes('القرآن'),
-);
-async function autoJoin(guild) {
-  const ch = quranChannel(guild);
-  if (!ch) return;
-  try { await startRadio(guild, ch, voice.get(guild.id)?.radioKey || DEFAULT_RADIO); console.log(`📻 الإذاعة شغالة في ${ch.name}`); }
-  catch (e) { console.error('⚠️ ما قدرت أدخل روم القرآن، نعيد المحاولة بعد دقيقة:', e.message); setTimeout(() => autoJoin(guild), 60000); }
 }
 
 // ───────── مواقيت الصلاة ─────────
@@ -205,16 +81,7 @@ const tasbihRow = (n, k = 0) => new ActionRowBuilder().addComponents(
 );
 
 // ───────── الأوامر ─────────
-const reciterChoices = Object.entries(D.RECITERS).map(([k, v]) => ({ name: v.name, value: k }));
 const commands = [
-  new SlashCommandBuilder().setName('قران').setDescription('شغّل سورة في الروم الصوتي 📖')
-    .addIntegerOption((o) => o.setName('السورة').setDescription('اختر السورة').setRequired(true).setAutocomplete(true))
-    .addStringOption((o) => o.setName('القارئ').setDescription('اختر القارئ').addChoices(...reciterChoices)),
-  new SlashCommandBuilder().setName('اذاعة').setDescription('إذاعة قرآن 24 ساعة في الروم الصوتي 📻')
-    .addStringOption((o) => o.setName('القارئ').setDescription('اختر القارئ')
-      .addChoices({ name: 'تلاوات خاشعة (منوّع)', value: 'khashia' }, ...reciterChoices.slice(0, 24))),
-  new SlashCommandBuilder().setName('ايقاف').setDescription('إيقاف التلاوة وخروج البوت من الصوتي ⏹️')
-    .setDefaultMemberPermissions(PermissionFlagsBits.MoveMembers),
   new SlashCommandBuilder().setName('اية').setDescription('آية عشوائية من القرآن الكريم 📖'),
   new SlashCommandBuilder().setName('ذكر').setDescription('ذكر من الأذكار 📿'),
   new SlashCommandBuilder().setName('دعاء').setDescription('دعاء من القرآن الكريم 🤲'),
@@ -263,32 +130,13 @@ require('./web').init(client);
 
 client.once('clientReady', async () => {
   console.log(`✅ ${client.user.tag} شغّال!`);
-  client.user.setActivity('القرآن الكريم 📖', { type: ActivityType.Listening });
   try {
     if (GUILD_ID) await client.application.commands.set(commands, GUILD_ID);
     else await client.application.commands.set(commands);
     console.log('✅ تم تسجيل الأوامر');
   } catch (e) { console.error('❌ فشل تسجيل الأوامر:', e.message); }
-  await loadReciters();
   await refreshTimes();
-  for (const g of client.guilds.cache.values()) autoJoin(g);
   setInterval(tick, 30 * 1000);
-  // حارس الفويس: كل 30 ثانية يتأكد إن البوت فعلًا داخل روم القرآن
-  // (عند التحديث تشتغل نسختين لثواني، والقديمة لما تطفي تطلّع البوت من الفويس)
-  const miss = new Map();
-  setInterval(() => {
-    for (const g of client.guilds.cache.values()) {
-      const s = voice.get(g.id);
-      if (s?.stopped || !quranChannel(g)) continue;
-      if (g.members.me?.voice?.channelId) { miss.delete(g.id); continue; }
-      const n = (miss.get(g.id) || 0) + 1; miss.set(g.id, n);
-      if (n < 2) continue; // نتأكد مرتين قبل ما نعيد
-      miss.delete(g.id);
-      console.log('📻 البوت طلع من الفويس — نرجّعه');
-      if (s?.connection) { try { s.connection.destroy(); } catch {} s.connection = null; }
-      autoJoin(g);
-    }
-  }, 30 * 1000);
 });
 
 const findText = (guild, part) => guild.channels.cache.find(
@@ -309,13 +157,6 @@ client.on('interactionCreate', async (i) => {
     if (await SH.handle(i)) return;
     if (await MD.handle(i)) return;
     if (await PN.handle(i)) return;
-    // اقتراحات أسماء السور
-    if (i.isAutocomplete()) {
-      const q = String(i.options.getFocused() || '').trim();
-      const list = D.SURAHS.map((n, idx) => ({ name: `${idx + 1}. ${n}`, value: idx + 1 }))
-        .filter((x) => !q || x.name.includes(q)).slice(0, 25);
-      return i.respond(list);
-    }
     if (i.isButton()) {
       if (i.customId === 'ayah_new') return i.update({ embeds: [ayahEmbed(await randomAyah())], components: [ayahRow()] });
       if (i.customId.startsWith('tasbih:')) {
@@ -336,38 +177,6 @@ client.on('interactionCreate', async (i) => {
     if (!i.isChatInputCommand()) return;
 
     switch (i.commandName) {
-      case 'قران': {
-        const n = i.options.getInteger('السورة');
-        const key = i.options.getString('القارئ') || DEFAULT_RADIO;
-        if (n < 1 || n > 114) return i.reply({ content: 'اختر سورة من القائمة 📖', ephemeral: true });
-        const ch = i.member.voice?.channel || quranChannel(i.guild);
-        if (!ch) return i.reply({ content: 'ادخل روم صوتي أول 🎧', ephemeral: true });
-        if (!Object.keys(reciterServers).length) await loadReciters();
-        const url = surahUrl(key, n);
-        if (!url) return i.reply({ content: '⚠️ ما قدرت أجيب تلاوة هذا القارئ الحين، جرّب قارئ ثاني.', ephemeral: true });
-        await i.deferReply();
-        const s = await connect(i.guild, ch);
-        s.mode = 'surah'; s.stopped = false;
-        await playUrl(s, url);
-        const e = new EmbedBuilder().setColor(GREEN).setTitle(`📖 سورة ${D.SURAHS[n - 1]}`)
-          .setDescription(`بصوت القارئ **${D.RECITERS[key].name}**\nفي ${ch} 🎧`)
-          .setFooter({ text: 'بعد ما تخلص السورة ترجع الإذاعة تلقائيًا' });
-        return i.editReply({ embeds: [e] });
-      }
-      case 'اذاعة': {
-        const key = i.options.getString('القارئ') || DEFAULT_RADIO;
-        const ch = i.member.voice?.channel || quranChannel(i.guild);
-        if (!ch) return i.reply({ content: 'ادخل روم صوتي أول 🎧', ephemeral: true });
-        await i.deferReply();
-        const rec = await startRadio(i.guild, ch, key);
-        return i.editReply(`📻 إذاعة **${rec.name}** شغالة 24 ساعة في ${ch}`);
-      }
-      case 'ايقاف': {
-        const s = voice.get(i.guild.id);
-        if (!s?.connection) return i.reply({ content: 'البوت مو في روم صوتي.', ephemeral: true });
-        s.stopped = true; s.player.stop(true); s.connection.destroy(); s.connection = null;
-        return i.reply('⏹️ تم الإيقاف. شغّل `/اذاعة` متى ما بغيت.');
-      }
       case 'اية': {
         await i.deferReply();
         return i.editReply({ embeds: [ayahEmbed(await randomAyah())], components: [ayahRow()] });
@@ -449,7 +258,7 @@ client.on('interactionCreate', async (i) => {
       case 'مساعدة': {
         const e = new EmbedBuilder().setColor(GOLD).setTitle('📜 أوامر بوت الديوانية')
           .addFields(
-            { name: '📖 القرآن', value: '`/قران` سورة بصوت قارئ تختاره\n`/اذاعة` إذاعة قرآن 24 ساعة\n`/ايقاف` إيقاف (للمشرفين)\n`/اية` آية عشوائية' },
+            { name: '📖 القرآن', value: '`/اية` آية عشوائية' },
             { name: '📿 أذكار', value: '`/ذكر` • `/دعاء` • `/مسبحة` • `/مواقيت`' },
             { name: '💬 سوالف', value: '`/سالفة` • `/تحدي` • `/لو-خيروك` • `/قهوة`' },
             { name: '🗳️ تصويت وتسلية', value: '`/تصويت` بأزرار • `/اختار` البوت يختار لك • `/ذكرني` • `/مبارزة` حجرة ورقة مقص على عملات • `/عجلة` عجلة الحظ كل يوم' },
@@ -463,7 +272,7 @@ client.on('interactionCreate', async (i) => {
             { name: '🪙 الفلوس والبنك', value: '`/رصيدي` • `/عمل` كل ساعة • `/بنك` إيداع وسحب وفايدة يومية • `/تحويل` • `/الأغنى` • `/متجر` رتب' },
             { name: '🌐 الموقع والفعاليات المباشرة', value: `${(process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || 'https://diwaniya-bot-1.onrender.com').replace(/\/$/, '')} — ألعاب ورسم وفعاليات لايف بدون تسجيل` },
             { name: '🚻 الأقسام', value: 'روم خاص للأولاد وروم خاص للبنات • `/بلاغ` لأي مشكلة توصل للإشراف' },
-            { name: '⏰ تلقائي', value: 'إذاعة قرآن دايمة في روم القرآن • تنبيه بكل صلاة (أم القرى والجعفري) • أذكار الصباح والمساء • آية اليوم • سؤال اليوم 9 مساءً • ترحيب ودليل للأعضاء الجدد • نشرة يومية وأسبوعية وشهرية' },
+            { name: '⏰ تلقائي', value: 'تنبيه بكل صلاة (أم القرى والجعفري) • أذكار الصباح والمساء • آية اليوم • سؤال اليوم 9 مساءً • ترحيب ودليل للأعضاء الجدد • نشرة يومية وأسبوعية وشهرية' },
           );
         return i.reply({ embeds: [e] });
       }
@@ -511,7 +320,7 @@ async function tick() {
   }
   if (now.getDay() === 5 && t === '10:00' && once('kahf')) {
     post('أذكار', { embeds: [new EmbedBuilder().setColor(GREEN).setTitle('🕌 جمعة مباركة')
-      .setDescription('لا تنسون القرآن والدعاء، والإكثار من الصلاة على محمد وآل محمد 🤍\nاكتب `/قران` واختر السورة اللي تحبها وتسمعها في الروم الصوتي 🎧')] });
+      .setDescription('لا تنسون القرآن والدعاء، والإكثار من الصلاة على محمد وآل محمد 🤍')] });
   }
   if (t === '21:00' && once('q')) {
     const q = D.DAILY_QUESTIONS[Math.floor(now.getTime() / 86400000) % D.DAILY_QUESTIONS.length];
